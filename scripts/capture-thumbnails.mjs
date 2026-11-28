@@ -3,9 +3,11 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium as projectChromium } from 'playwright-core';
+import { captureUrl } from '../lib/access.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const origin = process.env.DEVNOTES_ORIGIN || 'http://127.0.0.1:4347';
+const token = process.env.DEVNOTES_API_TOKEN || JSON.parse(await readFile(resolve(process.env.ANNOTATION_DATA_DIR || resolve(root, '.data'), 'access.json'), 'utf8')).token;
 const helperPath = process.env.DEVNOTES_CHROMIUM_HELPER
   || '/Users/tryskian/.codex/skills/dev-chromium/scripts/chromium.cjs';
 
@@ -26,7 +28,7 @@ async function browserRuntime() {
 }
 
 async function request(path, options) {
-  const response = await fetch(`${origin}${path}`, options);
+  const response = await fetch(`${origin}${path}`, { ...options, headers: { ...options?.headers, Authorization: `Bearer ${token}` } });
   const result = await response.json();
   if (!response.ok || result.ok === false) throw new Error(result.error || `request_failed_${response.status}`);
   return result;
@@ -37,9 +39,10 @@ function selectionsFor(note) {
   return note.selection ? [note.selection] : [];
 }
 
-const [{ notes }, { notebook }] = await Promise.all([
+const [{ notes }, { notebook }, { origins }] = await Promise.all([
   request('/api/notes'),
   request('/api/notebook'),
+  request('/api/access'),
 ]);
 
 if (!notes.length) {
@@ -58,13 +61,15 @@ let captured = 0;
 try {
   for (const note of notes) {
     try {
-      const response = await page.goto(note.url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      const approvedUrl = captureUrl(note.url, origins);
+      const response = await page.goto(approvedUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      captureUrl(page.url(), origins);
       if (response && response.status() >= 400) throw new Error(`page_returned_${response.status()}`);
       const firstPoint = selectionsFor(note)[0]?.points?.[0];
       if (firstPoint) {
         await page.evaluate((y) => scrollTo(0, Math.max(0, y - innerHeight * 0.35)), firstPoint.y);
       }
-      await page.addScriptTag({ content: clientSource });
+      await page.addScriptTag({ content: `document.currentScript.dataset.devnotesToken=${JSON.stringify(token)};document.currentScript.dataset.devnotesOrigin=${JSON.stringify(origin)};\n${clientSource}` });
       await page.waitForFunction(() => Boolean(window.__devNotes), null, { timeout: 10_000 });
       await page.evaluate((noteId) => window.__devNotes.captureOnly(noteId), note.id);
       await page.waitForTimeout(80);

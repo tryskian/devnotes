@@ -1,21 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRequire } from 'node:module';
+import { chromium } from 'playwright-core';
+import { once } from 'node:events';
 
-const devnotesPort = 4350;
-const targetPort = 4351;
+async function freePort() { const server=createServer();server.listen(0,'127.0.0.1');await once(server,'listening');const port=server.address().port;await new Promise(resolve=>server.close(resolve));return port; }
+const devnotesPort = await freePort();
+const targetPort = await freePort();
 const devnotesOrigin = `http://127.0.0.1:${devnotesPort}`;
 const targetOrigin = `http://127.0.0.1:${targetPort}`;
-const helperPath = process.env.DEVNOTES_CHROMIUM_HELPER
-  || '/Users/tryskian/.codex/skills/dev-chromium/scripts/chromium.cjs';
-const require = createRequire(helperPath);
-const helper = require(helperPath);
-const chosen = helper.findChromium();
-const playwright = createRequire(`${helper.runtimeRoot}/package.json`)('playwright');
+const executablePath = process.env.DEVNOTES_CHROMIUM_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const dataDirectory = await mkdtemp(join(tmpdir(), 'devnotes-external-page-'));
 
 const child = spawn(process.execPath, ['server.mjs'], {
@@ -41,12 +38,27 @@ async function waitForServer() {
   throw new Error('DevNotes test server did not start');
 }
 
-const browser = await playwright.chromium.launch({ headless: true, executablePath: chosen.executablePath });
+let browser;
 try {
+  browser = await chromium.launch({ headless: true, executablePath });
   await waitForServer();
   const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+  await page.goto(devnotesOrigin, { waitUntil: 'networkidle' });
+  await page.locator('#access-origin').fill(targetOrigin);
+  await page.getByRole('button', {name:'Allow site', exact:true}).click();
+  await page.waitForFunction((origin) => document.querySelector('#access-list').textContent.includes(origin), targetOrigin);
+  const loader = await page.getByRole('link', {name:'Load DevNotes', exact:true}).getAttribute('href');
+  const {token} = JSON.parse(await readFile(join(dataDirectory, 'access.json'), 'utf8'));
   await page.goto(targetOrigin, { waitUntil: 'networkidle' });
-  await page.addScriptTag({ url: `${devnotesOrigin}/client.js` });
+  const unauthenticated = await page.evaluate(async (origin) => (await fetch(origin+'/api/notes')).status, devnotesOrigin);
+  assert.equal(unauthenticated, 401);
+  await page.evaluate((bookmarklet) => { location.href = bookmarklet; }, loader);
+  await page.waitForFunction(() => window.__devNotes && document.querySelector('#devnotes').shadowRoot.querySelector('.count').textContent === '0');
+  const preferences = await page.evaluate(async ({origin,token}) => {
+    const response = await fetch(origin+'/api/preferences', {headers:{Authorization:'Bearer '+token}});
+    return response.status;
+  }, {origin:devnotesOrigin, token});
+  assert.equal(preferences, 200);
   await page.waitForFunction(() => Boolean(window.__devNotes));
   await page.locator('#devnotes').evaluate((host) => {
     const root = host.shadowRoot;
@@ -63,10 +75,11 @@ try {
   assert.ok(beta3.layers > 0);
   assert.equal(beta3.sourceUrl, `${targetOrigin}/`);
 
-  console.log(JSON.stringify({ spaces: true, beta3Layers: beta3.layers, sourceUrl: beta3.sourceUrl }, null, 2));
+  console.log(JSON.stringify({ authenticatedLoader: true, approvedOrigin: true, unauthenticatedBlocked: true, spaces: true, beta3Layers: beta3.layers, sourceUrl: beta3.sourceUrl }, null, 2));
 } finally {
-  await browser.close();
+  await browser?.close();
   target.close();
   child.kill();
+  if(child.exitCode===null)await once(child,'exit');
   await rm(dataDirectory, { recursive: true, force: true });
 }

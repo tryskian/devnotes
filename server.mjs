@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadAccess, pageOrigin } from './lib/access.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const clientPath = join(root, 'public', 'client.js');
@@ -21,11 +22,13 @@ const port = Number.parseInt(process.env.ANNOTATION_PORT || '4347', 10);
 const host = '127.0.0.1';
 
 await mkdir(dataDirectory, { recursive: true });
+const access = await loadAccess(dataDirectory, port);
 
 const headers = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "frame-ancestors 'none'",
+  'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-store',
 };
 
@@ -326,7 +329,7 @@ function refreshThumbnails() {
   thumbnailCapture = new Promise((resolveCapture, rejectCapture) => {
     const child = spawn(process.execPath, [thumbnailCapturePath], {
       cwd: root,
-      env: { ...process.env, DEVNOTES_ORIGIN: `http://${host}:${port}` },
+      env: { ...process.env, DEVNOTES_ORIGIN: `http://${host}:${port}`, DEVNOTES_API_TOKEN: access.token },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -372,8 +375,9 @@ function validNote(input) {
     && selections.every(validSelection);
 }
 
-const bookmarklet = "javascript:(()=>{const old=document.getElementById('devnotes-loader')||document.getElementById('live-interface-annotation-loader');if(old)old.remove();const s=document.createElement('script');s.id='devnotes-loader';s.src='http://127.0.0.1:4347/client.js';document.documentElement.append(s)})()";
-const beta3Bookmarklet = "javascript:(()=>{const old=document.getElementById('devnotes-beta3-loader');if(old)old.remove();const s=document.createElement('script');s.id='devnotes-beta3-loader';s.src='http://127.0.0.1:4347/beta3.js';document.documentElement.append(s)})()";
+const serviceOrigin = `http://${host}:${port}`;
+const bookmarklet = `javascript:(()=>{const old=document.getElementById('devnotes-loader')||document.getElementById('live-interface-annotation-loader');if(old)old.remove();const s=document.createElement('script');s.id='devnotes-loader';s.dataset.devnotesToken='${access.token}';s.src='${serviceOrigin}/client.js';document.documentElement.append(s)})()`;
+const beta3Bookmarklet = `javascript:(()=>{const old=document.getElementById('devnotes-beta3-loader');if(old)old.remove();const s=document.createElement('script');s.id='devnotes-beta3-loader';s.src='${serviceOrigin}/beta3.js';document.documentElement.append(s)})()`;
 
 function loaderPage() {
   return `<!doctype html>
@@ -426,6 +430,12 @@ function loaderPage() {
         <div id="thumbnail-list" class="thumbnail-list"></div>
       </section>
     </div>
+    <section class="surface" aria-labelledby="access-title">
+      <h2 id="access-title">Approved pages</h2>
+      <p>Allow a site before using the loader there. Approved sites with your loader can access this notebook.</p>
+      <form id="access-form" class="snapshot-form"><label for="access-origin">Page address</label><input id="access-origin" type="url" required placeholder="http://localhost:4331"><button type="submit">Allow site</button></form>
+      <ul id="access-list"></ul>
+    </section>
     <div class="actions">
       <a href="${bookmarklet}">Load DevNotes</a>
       <button type="button" id="copy">Copy loader</button>
@@ -435,6 +445,7 @@ function loaderPage() {
   <section id="action-notice" class="action-notice" hidden aria-live="polite"><p id="action-message" class="action-message"></p><div id="action-notice-buttons" class="action-notice-buttons" hidden><button id="action-cancel" type="button">Cancel</button><button id="action-confirm" class="action-confirm" type="button">Confirm</button></div></section>
   <footer>DevTools, but for noties · private loopback service · 127.0.0.1:4347</footer>
   <script>
+    const apiToken=${JSON.stringify(access.token)};
     const list=document.querySelector('#snapshot-list');
     const status=document.querySelector('#snapshot-status');
     const form=document.querySelector('#snapshot-form');
@@ -459,8 +470,15 @@ function loaderPage() {
     function settleActionNotice(accepted=false){if(actionNoticeTimer){clearTimeout(actionNoticeTimer);actionNoticeTimer=null;}actionNotice.hidden=true;actionButtons.hidden=true;actionCancel.textContent='Cancel';actionConfirm.hidden=false;actionNotice.removeAttribute('data-tone');actionNotice.removeAttribute('aria-label');actionNotice.setAttribute('role','status');const pending=pendingActionNotice;pendingActionNotice=null;if(pending){if(pending.returnFocus&&pending.returnFocus.isConnected)pending.returnFocus.focus({preventScroll:true});pending.resolve(accepted);}}
     function showActionNotice(message,{tone='status',duration=3200}={}){settleActionNotice(false);actionMessage.textContent=message;actionNotice.dataset.tone=tone;actionNotice.setAttribute('role','status');actionConfirm.hidden=true;actionCancel.textContent='Dismiss';actionButtons.hidden=duration>0;actionNotice.hidden=false;if(duration>0)actionNoticeTimer=setTimeout(()=>settleActionNotice(false),duration);else queueMicrotask(()=>actionCancel.focus({preventScroll:true}));}
     function confirmActionNotice(message,{confirmLabel='Confirm',returnFocus=document.activeElement}={}){settleActionNotice(false);actionMessage.textContent=message;actionNotice.dataset.tone='confirm';actionNotice.setAttribute('role','alertdialog');actionNotice.setAttribute('aria-label','Confirmation');actionCancel.textContent='Cancel';actionConfirm.hidden=false;actionConfirm.textContent=confirmLabel;actionButtons.hidden=false;actionNotice.hidden=false;return new Promise(resolve=>{pendingActionNotice={resolve,returnFocus};queueMicrotask(()=>actionCancel.focus({preventScroll:true}));});}
-    async function request(path,options){const response=await fetch(path,options);const result=await response.json();if(!response.ok||result.ok===false)throw new Error(result.error||('Request failed '+response.status));return result;}
+    async function request(path,options){const response=await fetch(path,{...options,headers:{...options?.headers,Authorization:'Bearer '+apiToken}});const result=await response.json();if(!response.ok||result.ok===false)throw new Error(result.error||('Request failed '+response.status));return result;}
+    async function refreshAccess(){
+      const result=await request('/api/access');
+      const list=document.querySelector('#access-list');list.replaceChildren();
+      for(const origin of result.origins){const item=document.createElement('li');item.textContent=origin+' ';const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';remove.addEventListener('click',async()=>{try{await request('/api/access',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin})});await refreshAccess();}catch(error){showActionNotice(error.message,{tone:'error',duration:0});}});item.append(remove);list.append(item);}
+    }
+    document.querySelector('#access-form').addEventListener('submit',async(event)=>{event.preventDefault();try{await request('/api/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:document.querySelector('#access-origin').value})});document.querySelector('#access-origin').value='';await refreshAccess();showActionNotice('Site allowed. Use the loader on that page.');}catch(error){showActionNotice(error.message,{tone:'error',duration:0});}});
     async function refresh(){
+      await refreshAccess();
       const workspaceResult=await request('/api/workspaces');
       renderWorkspaces(workspaceResult.workspaces);
       const [working,snapshots,thumbnailResult]=await Promise.all([request(scoped('/api/notebook')),request(scoped('/api/snapshots')),request(scoped('/api/thumbnails'))]);
@@ -513,6 +531,51 @@ function loaderPage() {
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || '/', `http://${host}:${port}`);
+    if (!access.validHost(request)) {
+      json(response, 403, { ok: false, error: 'invalid_host' });
+      return;
+    }
+    // The dashboard contains the local capability. Never expose it cross-origin.
+    if (url.pathname === '/' && (!access.localRequest(request)
+      || (request.headers['sec-fetch-site'] === 'cross-site' && request.headers['sec-fetch-mode'] !== 'navigate'))) {
+      json(response, 403, { ok: false, error: 'dashboard_is_local' });
+      return;
+    }
+    if (url.pathname.startsWith('/api/')) {
+      const origin = request.headers.origin;
+      if (!access.allowedOrigin(origin)) {
+        json(response, 403, { ok: false, error: 'Allow this site in the DevNotes dashboard first.' });
+        return;
+      }
+      if (origin) {
+        response.setHeader('Access-Control-Allow-Origin', origin);
+        response.setHeader('Vary', 'Origin');
+        response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+        response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      }
+      if (request.method !== 'OPTIONS' && !access.authenticated(request)) {
+        json(response, 401, { ok: false, error: 'Open DevNotes and save its current loader bookmarklet.' });
+        return;
+      }
+    }
+    if (url.pathname === '/api/access') {
+      if (!access.localRequest(request)) {
+        json(response, 403, { ok: false, error: 'Manage approved pages in the DevNotes dashboard.' });
+        return;
+      }
+      if (request.method === 'GET') {
+        json(response, 200, { origins: access.origins() });
+        return;
+      }
+      if (['POST', 'DELETE'].includes(request.method)) {
+        const input = await readBody(request);
+        const origin = pageOrigin(input?.origin);
+        if (!origin) { json(response, 422, { ok: false, error: 'Enter an HTTP or HTTPS page address.' }); return; }
+        await access.update(origin, request.method === 'POST');
+        json(response, 200, { ok: true, origins: access.origins() });
+        return;
+      }
+    }
 
     if (request.method === 'OPTIONS') {
       response.writeHead(204, headers);

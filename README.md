@@ -52,12 +52,25 @@ npm run dev
 ```
 
 The loopback service listens on `http://127.0.0.1:4347`. Open that address and
-drag its loader bookmarklet into Chromium's bookmarks bar. The bookmark attaches
+drag its loader bookmarklet into Google Chrome's bookmarks bar. The bookmark attaches
 the overlay to the current local page without modifying that page's source.
 The overlay records the autosaved working notebook in `.data/notes.json`.
 Notebook revision metadata, preferences and snapshots remain beside it in
 `.data/notebook.json`, `.data/preferences.json` and `.data/snapshots.json`.
 Derived visual receipts live in `.data/thumbnails.json`.
+
+Before loading DevNotes on a page, add that page address under **Approved pages**
+in the dashboard. Approval is exact to its scheme, hostname and port. Each loader
+carries a local access token; save the current loader again after this security
+update. Removing a site immediately revokes its browser access.
+
+The token and approved origins stay in owner-readable `.data/access.json`, beside
+the private notebook. Keep loader bookmarks private. Approved sites with the
+loader can access the notebook; only the dashboard or an authenticated local
+client can change approvals. Command-line clients send `Authorization: Bearer`
+with the token from that local file. Thumbnail capture checks approved HTTP(S)
+origins and uses the same authentication. `ANNOTATION_DATA_DIR` relocates both
+notebook data and access settings together.
 
 The annotation ledger is intentionally ignored by Git. `.data/.gitkeep`
 preserves the directory without publishing private note content.

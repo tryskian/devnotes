@@ -7,7 +7,7 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { captureUrl } from '../lib/access.mjs';
+import { captureUrl, localServiceOrigin } from '../lib/access.mjs';
 
 test('notebook access requires a capability, approved origin and local host', async (context) => {
   const reservation = createServer();
@@ -73,5 +73,12 @@ test('capture only accepts approved HTTP origins', () => {
   assert.equal(captureUrl('http://127.0.0.1:4331/work/', allowed), 'http://127.0.0.1:4331/work/');
   for (const value of ['file:///tmp/example.png', 'http://untrusted.example/', 'http://127.0.0.1:9999/', 'http://user:pass@127.0.0.1:4331/']) {
     assert.throws(() => captureUrl(value, allowed));
+  }
+});
+
+test('capture credentials only go to a literal loopback service', () => {
+  assert.equal(localServiceOrigin('http://localhost:4347'), 'http://127.0.0.1:4347');
+  for (const value of ['https://external.example:4347', 'http://external.example:4347', 'http://127.0.0.1:4347/redirect', 'http://user:pass@127.0.0.1:4347', 'file:///tmp/notes', 'http://127.0.0.1:4347?target=remote']) {
+    assert.throws(() => localServiceOrigin(value));
   }
 });

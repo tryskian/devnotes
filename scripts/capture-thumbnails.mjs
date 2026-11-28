@@ -3,10 +3,10 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium as projectChromium } from 'playwright-core';
-import { captureUrl } from '../lib/access.mjs';
+import { captureUrl, localServiceOrigin } from '../lib/access.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const origin = process.env.DEVNOTES_ORIGIN || 'http://127.0.0.1:4347';
+const origin = localServiceOrigin(process.env.DEVNOTES_ORIGIN || 'http://127.0.0.1:4347');
 const token = process.env.DEVNOTES_API_TOKEN || JSON.parse(await readFile(resolve(process.env.ANNOTATION_DATA_DIR || resolve(root, '.data'), 'access.json'), 'utf8')).token;
 const helperPath = process.env.DEVNOTES_CHROMIUM_HELPER
   || '/Users/tryskian/.codex/skills/dev-chromium/scripts/chromium.cjs';
@@ -28,7 +28,7 @@ async function browserRuntime() {
 }
 
 async function request(path, options) {
-  const response = await fetch(`${origin}${path}`, { ...options, headers: { ...options?.headers, Authorization: `Bearer ${token}` } });
+  const response = await fetch(`${origin}${path}`, { ...options, redirect: 'error', headers: { ...options?.headers, Authorization: `Bearer ${token}` } });
   const result = await response.json();
   if (!response.ok || result.ok === false) throw new Error(result.error || `request_failed_${response.status}`);
   return result;
@@ -50,7 +50,7 @@ if (!notes.length) {
   process.exit(0);
 }
 
-const clientSource = await (await fetch(`${origin}/client.js`)).text();
+const clientSource = await (await fetch(`${origin}/client.js`, { redirect: 'error' })).text();
 const runtime = await browserRuntime();
 const browser = await runtime.chromium.launch({ headless: true, executablePath: runtime.executablePath });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });

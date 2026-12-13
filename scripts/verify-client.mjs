@@ -69,13 +69,8 @@ try {
   const value = await page.locator('#devnotes').evaluate((host) => host.shadowRoot.querySelector('#lia-note').value);
   assert.equal(value, 'spaces stay inside devnotes');
 
-  await page.addScriptTag({ url: `${devnotesOrigin}/beta3.js` });
-  await page.waitForFunction(() => window.__devNotesBeta3?.state().layers > 0);
-  const beta3 = await page.evaluate(() => window.__devNotesBeta3.state());
-  assert.ok(beta3.layers > 0);
-  assert.equal(beta3.sourceUrl, `${targetOrigin}/`);
-
-  console.log(JSON.stringify({ authenticatedLoader: true, approvedOrigin: true, unauthenticatedBlocked: true, spaces: true, beta3Layers: beta3.layers, sourceUrl: beta3.sourceUrl }, null, 2));
+  assert.equal(await page.locator('#devnotes-beta3, #devsigner').count(), 0);
+  console.log(JSON.stringify({ authenticatedLoader: true, approvedOrigin: true, unauthenticatedBlocked: true, spaces: true, annotationOnly: true }, null, 2));
 } finally {
   await browser?.close();
   target.close();

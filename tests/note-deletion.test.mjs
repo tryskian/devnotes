@@ -80,8 +80,8 @@ test('working notes, replies, snapshots, numbering reset, restore, deletion, and
   const dashboardSource = await (await request(`${origin}/`)).text();
   assert.match(dashboardSource, /id="action-notice"/);
   assert.match(dashboardSource, /confirmActionNotice/);
-  assert.match(dashboardSource, /Load Beta 3/);
-  assert.match(dashboardSource, /Copy Beta 3 loader/);
+  assert.match(dashboardSource, /href="http:\/\/127\.0\.0\.1:4349\/">Open Devsigner/);
+  assert.doesNotMatch(dashboardSource, /Load Beta 3|Copy Beta 3 loader/);
   assert.match(dashboardSource, /id="workspace-select"/);
   assert.match(dashboardSource, /\/api\/workspaces/);
   assert.doesNotMatch(dashboardSource, /if\(!confirm\(/);
@@ -93,23 +93,9 @@ test('working notes, replies, snapshots, numbering reset, restore, deletion, and
   assert.match(clientSource, /function isolateEditorKey/);
   assert.match(clientSource, /workspace:workspace\(\)/);
 
-  const beta3Response = await request(`${origin}/beta3.js`);
-  assert.equal(beta3Response.status, 200);
-  assert.match(beta3Response.headers.get('content-type') || '', /text\/javascript/);
-  const beta3Source = await beta3Response.text();
-  assert.match(beta3Source, /Frozen canvas proof/);
-  assert.match(beta3Source, /sourceUnchanged: true/);
-  assert.match(beta3Source, /textBlockSelector/);
-  assert.match(beta3Source, /Text formatting/);
-  assert.match(beta3Source, /format-text/);
-  assert.match(beta3Source, /format-inline-text/);
-  assert.match(beta3Source, /alignmentCandidates/);
-  assert.match(beta3Source, /guide-v/);
-  assert.match(beta3Source, /makeFloatingPanelDraggable/);
-  assert.match(beta3Source, /data-size-delta="8"/);
-  assert.match(beta3Source, /Inline CSS/);
-  assert.match(beta3Source, /set-css-property/);
-  assert.match(beta3Source, /hide-ui/);
+  const beta3Response = await fetch(`${origin}/beta3.js`, { redirect: 'manual' });
+  assert.equal(beta3Response.status, 404);
+  assert.equal(beta3Response.headers.get('location'), null);
 
   const preflightResponse = await request(`${origin}/api/notes/test-note`, {
     method: 'OPTIONS',
@@ -399,4 +385,14 @@ test('working notes, replies, snapshots, numbering reset, restore, deletion, and
 
   const clearWithoutPage = await request(`${origin}/api/notes`, { method: 'DELETE' });
   assert.equal(clearWithoutPage.status, 422);
+
+  const fileUrl = 'file:///tmp/legacy-devnotes-fixture.html';
+  const legacyNote = await createNote(fileUrl, 'Legacy local-file note');
+  const workspaceResponse = await request(`${origin}/api/workspaces`);
+  assert.equal(workspaceResponse.status, 200);
+  assert.ok((await workspaceResponse.json()).workspaces.every(({ workspace }) => /^https?:\/\//.test(workspace)));
+  const allSites = await (await request(`${origin}/api/notebook`)).json();
+  assert.ok(allSites.notebook.pages.some(({ url }) => url === fileUrl));
+  const legacyNotes = await (await request(`${origin}/api/notes?url=${encodeURIComponent(fileUrl)}`)).json();
+  assert.equal(legacyNotes.notes[0].id, legacyNote.id);
 });

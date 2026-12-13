@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const target = process.env.DEVNOTES_BETA3_TARGET || 'http://127.0.0.1:4331/';
-const origin = process.env.DEVNOTES_ORIGIN || 'http://127.0.0.1:4347';
+const prototypePath = fileURLToPath(new URL('../archive/2026-12-13/beta3.js', import.meta.url));
 const helperPath = process.env.DEVNOTES_CHROMIUM_HELPER
   || '/Users/tryskian/.codex/skills/dev-chromium/scripts/chromium.cjs';
 
@@ -27,7 +28,7 @@ try {
   errors.length = 0;
   const before = await page.locator('main').evaluate((element) => element.outerHTML);
   const originalText = await page.locator('h1').innerText();
-  await page.addScriptTag({ url: `${origin}/beta3.js` });
+  await page.addScriptTag({ path: prototypePath });
   await page.waitForFunction(() => window.__devNotesBeta3?.state().layers > 0);
   const frozenState = await page.evaluate(() => window.__devNotesBeta3.state());
 

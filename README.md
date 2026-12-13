@@ -75,15 +75,15 @@ notebook data and access settings together.
 The annotation ledger is intentionally ignored by Git. `.data/.gitkeep`
 preserves the directory without publishing private note content.
 
-The dashboard also exposes a separate **Load Beta 3** bookmarklet. It freezes
-the current viewport into an editable layered overlay. Exiting Beta 3 restores
-the ordinary DevNotes overlay when it was already present.
+The dashboard links to [Devsigner](http://127.0.0.1:4349/) for frozen-canvas
+experiments. Use **Load Devsigner** for the canvas and **Load DevNotes** for
+annotations. The DevNotes Beta 3 loader is retired; the prototype is preserved
+in the [historical record](docs/BETA-3.md).
 
-The loaders also work on ordinary hosted HTTPS pages, including ChatGPT Sites,
+The annotation loader also works on ordinary hosted HTTPS pages, including ChatGPT Sites,
 while the private loopback service is running. DevNotes keeps note-editor
 keystrokes inside its shadow surface, so a host page's Space shortcut cannot
-prevent ordinary spaces in notes. Beta 3 retains the hosted URL as the base for
-its frozen copy and never changes the hosted source.
+prevent ordinary spaces in notes.
 
 ## Tools
 

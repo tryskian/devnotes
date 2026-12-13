@@ -8,19 +8,15 @@ Status: retained incubation proof; standalone continuation extracted
 Test the accepted frozen-layered-snapshot medium without replacing DevNotes
 Beta 2 or changing an annotated project's source.
 
-Beta 3 is loaded through its own script. The existing DevNotes annotation
+Beta 3 was loaded through its own script. The existing DevNotes annotation
 loader, notebook, notes, replies, snapshots, thumbnails and Notie interaction
 remain intact.
 
-## Use
+## Historical runtime
 
-1. Start DevNotes normally.
-2. Open the DevNotes home at `http://127.0.0.1:4347/`.
-3. Use **Load Beta 3** on the live page, or copy the separate Beta 3 loader.
-4. Exit Beta 3 to return to the ordinary DevNotes overlay when it was already
-   present.
-
-The Beta 3 loader freezes the current rendered viewport immediately.
+The original runtime was archived on 13 December 2026 in
+[beta3.js](../archive/2026-12-13/beta3.js). The script route and bookmarklet
+are retired. Use [Devsigner](http://127.0.0.1:4349/) for current experiments.
 
 The loader is page-agnostic. On hosted HTTPS pages it preserves the current URL
 as the frozen copy's base, removes executable page scripts and edits only the
@@ -30,7 +26,7 @@ continue their own background activity.
 
 ## Implemented proof
 
-Beta 3 currently provides:
+The retained Beta 3 proof provides:
 
 - a separate frozen-page overlay;
 - a script-free `srcdoc` clone of the current rendered page;
@@ -100,7 +96,8 @@ Run:
 npm run verify:beta3
 ```
 
-The verifier uses an explicitly identified Chromium executable and defaults to
+The verifier reads the archived script from disk.
+It uses an explicitly identified Chromium executable and defaults to
 the live portfolio at `http://127.0.0.1:4331/`. Set
 `DEVNOTES_BETA3_TARGET` to verify another local or hosted page. It:
 
